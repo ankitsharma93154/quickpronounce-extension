@@ -70,6 +70,37 @@ show the old single box with dividers.
 and Edge listings. Use a normal store install, not an unpacked copy, so no
 test lookups hit the live API.
 
+## Clear "not in dictionary" state with similar words
+
+**Status:** agreed 2026-11-21, after the website version is judged. Not
+started.
+
+**Why:** a lookup that isn't in the dictionary (names, typos, rare words)
+still returns audio but no IPA and no meanings, so the card shows empty
+sections with no explanation. The website fixed the same problem on
+2026-11-21 (Pronounce_web d197a8de, api/ 79c4ff9): one clear message ("...
+isn't in our dictionary yet. The audio is read from the spelling, so it may
+not be exact.") plus up to 3 "Similar words in our dictionary" chips. Log
+analysis that day put dictionary words at only ~31% of website lookups, so
+misses are common, not an edge case.
+
+**Before building:** judge the website first. In GA4, compare
+`suggestion_click` with `not_in_dictionary` about a week after 11-21. If
+almost nobody clicks a suggestion, ship just the message, not the chips.
+
+**Plan:**
+- quickpronounce_api (the public API the extension uses) has no
+  suggestions. Port api/lib/suggest.js and scripts/build-suggest-index.js,
+  ship the index with its dataset, and add `suggestions` only to responses
+  for words not in the dictionary. Pushing it deploys the API, and it's the
+  public API too, so the new field also needs a line in its docs/openapi.yaml.
+- Extension: on a miss (audio, but no IPA and no entries), show the message
+  in place of the empty sections and the chips (clicking one looks it up in
+  the same card). Copy says "Similar words", never "Did you mean", since many
+  misses are names.
+- Test against a local API only (see "Keep test installs out of the usage
+  data" above).
+
 ---
 
 # Done
