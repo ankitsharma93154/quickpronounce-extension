@@ -42,6 +42,16 @@
       );
     },
 
+    // GET /v1/word-of-the-day?date=YYYY-MM-DD -> one word per local date.
+    // A public /v1 route with no key (shared with the website and the app),
+    // not an /ext/v1 one: nothing install-specific about it.
+    wotdPath: function (date) {
+      return "/v1/word-of-the-day?date=" + encodeURIComponent(date);
+    },
+    // After a miss (before the schedule starts, offline, API error) wait this
+    // long before asking again, so every popup open isn't a request.
+    WOTD_RETRY_MS: 60 * 60 * 1000,
+
     // --- QuickPronounce site links --------------------------------------
     SITE_URL: "https://www.quickpronounce.site",
     // ?src= tells the waitlist where a sign-up came from (must match SOURCES

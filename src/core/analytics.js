@@ -27,7 +27,16 @@
     RECENT_OPENED: "recent_word_opened",
     POPUP_OPENED: "popup_opened",
     RATE_PROMPT_SHOWN: "rate_prompt_shown",
-    RATE_PROMPT_ACTION: "rate_prompt_action"
+    RATE_PROMPT_ACTION: "rate_prompt_action",
+    // Word of the day card in the popup. SHOWN is logged once per local date
+    // (so it counts days a user saw it, not popup opens).
+    WOTD_SHOWN: "wotd_shown",
+    WOTD_PLAYED: "wotd_played",
+    // "Full entry": the word's page on quickpronounce.site, in a new tab.
+    WOTD_OPENED: "wotd_opened",
+    // "Got it" (card tucks into the header) and re-opening it from there.
+    WOTD_DISMISSED: "wotd_dismissed",
+    WOTD_EXPANDED: "wotd_expanded"
   };
 
   async function track(event, props) {

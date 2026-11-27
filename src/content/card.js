@@ -1112,6 +1112,8 @@
     render: render,
     stopPlayback: stopPlayback,
     removeRatePrompt: removeRatePrompt,
-    makeRecentChip: makeRecentChip
+    makeRecentChip: makeRecentChip,
+    // The popup's word-of-the-day card reuses the same play button.
+    makePlayButton: makePlayButton
   };
 })();

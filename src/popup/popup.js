@@ -72,6 +72,7 @@
         QP.card.stopPlayback(ctx);
         result.hidden = true;
         result.innerHTML = "";
+        syncWotd();
       },
       openUrl: function (url) {
         chrome.tabs.create({ url: url });
@@ -80,13 +81,164 @@
     return ctx;
   }
 
+  // --- word of the day -------------------------------------------------
+  // Fetched (and cached per local date) by the service worker. Two states:
+  // the full card until "Got it", then a small "Today <word>" pill in the
+  // header for the rest of that day (tap it to open the card again). Showing
+  // and playing it never count toward the free lookup limit; "Full entry"
+  // opens the word's page on the website.
+  var wotdSection = $("pp-wotd");
+  var wotdPill = $("pp-wotd-pill");
+  var wotdWord = null; // today's model once loaded, else null (nothing shown)
+  var wotdDismissed = false; // "Got it" pressed today (stored per date)
+  var wotdExpanded = false; // re-opened from the pill, this popup only
+  var wotdStreak = 1;
+  var wotdDate = QP.wotd.localDate();
+
+  // Shared by the card's and the pill's play buttons: one playback at a time.
+  var wotdCtx = {
+    get accent() {
+      return accent;
+    },
+    compact: true,
+    requestAudio: function (word, acc, readingId) {
+      return sendMessage({ type: "GET_AUDIO", word: word, accent: acc, reading: readingId }).catch(function () {
+        return { ok: false, kind: "network" };
+      });
+    }
+  };
+
+  function stopWotd() {
+    QP.card.stopPlayback(wotdCtx);
+  }
+
+  function wotdAccent(w) {
+    return accent === "uk" && w.ipa.uk ? "uk" : w.ipa.us ? "us" : "uk";
+  }
+
+  function onWotdPlay() {
+    if (activeCardCtx) QP.card.stopPlayback(activeCardCtx);
+    QP.card.stopPlayback(recentsCtx);
+    sendMessage({ type: "WOTD_EVENT", action: "played", word: wotdWord.word }).catch(function () {});
+  }
+
+  // The full card shows unless "Got it" was pressed today (and it wasn't
+  // re-opened) or a lookup result is on show; the pill shows whenever the
+  // card doesn't, so today's word is always one tap away.
+  function syncWotd() {
+    var full = !!wotdWord && (!wotdDismissed || wotdExpanded) && result.hidden;
+    wotdSection.hidden = !full;
+    wotdPill.hidden = !wotdWord || full;
+  }
+
+  function renderWotd() {
+    if (!wotdWord) return syncWotd();
+    var w = wotdWord;
+    var acc = wotdAccent(w);
+
+    $("pp-wotd-new").hidden = wotdDismissed;
+    var side = $("pp-wotd-side");
+    side.textContent = wotdStreak >= 2 ? wotdStreak + " days in a row" : QP.wotd.shortDate(w.date);
+    side.classList.toggle("pp-wotd-streak", wotdStreak >= 2);
+    $("pp-wotd-word").textContent = w.word;
+    $("pp-wotd-meta").textContent = [w.partOfSpeech, w.difficulty].filter(Boolean).join(" · ");
+    var respell = QP.respell.toRespelling(w.syllables[acc]);
+    $("pp-wotd-ipa").textContent = [w.ipa[acc], respell].filter(Boolean).join(" · ");
+    $("pp-wotd-def").textContent = w.definition;
+    $("pp-wotd-ex").textContent = w.example ? "“" + w.example + "”" : "";
+
+    stopWotd();
+    var playSlot = $("pp-wotd-play");
+    playSlot.innerHTML = "";
+    playSlot.appendChild(QP.card.makePlayButton(w.word, acc, wotdCtx, { icon: true, onPlay: onWotdPlay }));
+
+    // Header pill: a recent-word chip with a "Today" label. Long words drop
+    // the label so the pill never crowds the header.
+    // Same markup as a recent chip (card.js makeRecentChip) so it picks up
+    // the chip styles in both themes, with the play button's own onPlay.
+    wotdPill.innerHTML = "";
+    var chip = document.createElement("li");
+    chip.className = "qp-rchip";
+    chip.appendChild(QP.card.makePlayButton(w.word, acc, wotdCtx, { icon: true, soft: true, onPlay: onWotdPlay }));
+    var open = document.createElement("button");
+    open.type = "button";
+    open.className = "qp-rchip__word qp-rchip__word--open qp-focusable";
+    if (w.word.length <= 10) {
+      var label = document.createElement("span");
+      label.className = "pp-wotd-pill-label";
+      label.textContent = "Today";
+      open.appendChild(label);
+    }
+    var name = document.createElement("span");
+    name.className = "pp-wotd-pill-word";
+    name.textContent = w.word;
+    open.appendChild(name);
+    open.title = "Word of the day: " + w.word;
+    open.setAttribute("aria-label", "Show today's word, " + w.word);
+    open.addEventListener("click", expandWotd);
+    chip.appendChild(open);
+    wotdPill.appendChild(chip);
+    syncWotd();
+  }
+
+  // Pill tapped: bring the full card back (closing a result if one is open).
+  function expandWotd() {
+    if (!wotdWord) return;
+    if (!result.hidden) closeResult();
+    wotdExpanded = true;
+    sendMessage({ type: "WOTD_EVENT", action: "expanded", word: wotdWord.word }).catch(function () {});
+    syncWotd();
+  }
+
+  $("pp-wotd-got").addEventListener("click", function () {
+    if (!wotdWord) return;
+    stopWotd();
+    wotdDismissed = true;
+    wotdExpanded = false;
+    $("pp-wotd-new").hidden = true;
+    sendMessage({ type: "WOTD_EVENT", action: "dismissed", word: wotdWord.word, date: wotdDate }).catch(function () {});
+    syncWotd();
+  });
+
+  $("pp-wotd-entry").addEventListener("click", function () {
+    if (!wotdWord) return;
+    sendMessage({ type: "WOTD_EVENT", action: "opened", word: wotdWord.word }).catch(function () {});
+    chrome.tabs.create({ url: QP.config.wordUrl(wotdWord.word) });
+  });
+
+  function loadWotd() {
+    sendMessage({ type: "GET_WOTD", date: wotdDate })
+      .then(function (res) {
+        wotdWord = res && res.ok && res.word ? res.word : null;
+        wotdDismissed = !!(res && res.dismissed);
+        wotdStreak = (res && res.streak) || 1;
+        renderWotd();
+      })
+      .catch(function () {
+        wotdWord = null;
+        syncWotd();
+      });
+  }
+
+  function closeResult() {
+    if (activeCardCtx) QP.card.stopPlayback(activeCardCtx);
+    activeCardCtx = null;
+    result.hidden = true;
+    result.innerHTML = "";
+    atCap = false;
+    $("pp-recents-title").textContent = "Recent";
+    refreshUsage();
+  }
+
   function showView(view) {
     if (activeCardCtx) QP.card.stopPlayback(activeCardCtx);
     QP.card.stopPlayback(recentsCtx);
+    stopWotd();
     // At the cap, the list below the card is what can still be played.
     atCap = view.state === "cap";
     $("pp-recents-title").textContent = atCap ? "Still playable" : "Recent";
     result.hidden = false;
+    syncWotd();
     activeCardCtx = cardCtx();
     QP.card.render(result, view, activeCardCtx);
   }
@@ -97,6 +249,7 @@
   window.addEventListener("pagehide", function () {
     if (activeCardCtx) QP.card.stopPlayback(activeCardCtx);
     QP.card.stopPlayback(recentsCtx);
+    stopWotd();
   });
 
   var clearBtn = $("pp-clear");
@@ -112,6 +265,7 @@
     activeCardCtx = null;
     result.hidden = true;
     result.innerHTML = "";
+    syncWotd();
     atCap = false;
     $("pp-recents-title").textContent = "Recent";
     refreshUsage();
@@ -315,6 +469,7 @@
     QP.theme.applyToPage(s.theme);
     refreshRecents();
     refreshUsage();
+    loadWotd(); // after the accent is known, so the IPA shown matches it
   });
 
   input.focus();

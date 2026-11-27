@@ -25,6 +25,7 @@ importScripts(
   "../core/analytics.js",
   "../core/ratePrompt.js",
   "../core/cap.js",
+  "../core/wotd.js",
   "../core/api.js"
 );
 
@@ -138,6 +139,26 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       sendResponse({ ok: true });
     });
     return true;
+  }
+  if (msg.type === "GET_WOTD") {
+    getWordOfTheDay(msg.date).then(sendResponse);
+    return true;
+  }
+  if (msg.type === "WOTD_EVENT") {
+    var wev = {
+      played: EV.WOTD_PLAYED,
+      opened: EV.WOTD_OPENED,
+      dismissed: EV.WOTD_DISMISSED,
+      expanded: EV.WOTD_EXPANDED
+    }[msg.action];
+    if (wev) QP.analytics.track(wev, { word: msg.word });
+    if (msg.action === "dismissed") {
+      dismissWordOfTheDay(msg.date).then(function () {
+        sendResponse({ ok: true });
+      });
+      return true;
+    }
+    return false;
   }
   if (msg.type === "GET_USAGE") {
     QP.cap.snapshot().then(sendResponse);
@@ -320,6 +341,60 @@ async function trackLookup(source, props) {
     QP.analytics.track(EV.FIRST_LOOKUP, { source: source });
   }
   QP.analytics.track(EV.LOOKUP, Object.assign({ source: source }, props || {}));
+}
+
+// ---------------------------------------------------------------------------
+// Word of the day (popup card). One request per local date, cached in
+// chrome.storage so every later popup open that day is instant. A miss
+// (before the schedule starts, offline, API error) is cached too, for
+// WOTD_RETRY_MS, so a quiet failure doesn't turn into a request per open.
+// Never touches the lookup cap: showing and playing it are free.
+// ---------------------------------------------------------------------------
+var WOTD_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function getWordOfTheDay(date) {
+  if (!WOTD_DATE_RE.test(String(date || ""))) return { ok: false };
+  var cached = await QP.store.getWotd();
+  var now = Date.now();
+
+  if (!cached || cached.date !== date || (!cached.word && now >= (cached.retryAt || 0))) {
+    var record = { date: date, word: null };
+    try {
+      record.word = await QP.api.getWordOfTheDay(date);
+    } catch (err) {
+      record.retryAt = now + QP.config.WOTD_RETRY_MS;
+    }
+    // Keep "already logged as shown today" across a retry on the same date.
+    if (cached && cached.date === date && cached.shownLogged) record.shownLogged = true;
+    cached = record;
+    await QP.store.setWotd(cached);
+  }
+
+  if (!cached.word) return { ok: false };
+  // First time today's word is seen: log it and count the day toward the
+  // streak (consecutive local days; see wotd.js nextStreak).
+  var streak = await QP.store.getWotdStreak();
+  if (!cached.shownLogged) {
+    cached.shownLogged = true;
+    await QP.store.setWotd(cached);
+    QP.analytics.track(EV.WOTD_SHOWN, { word: cached.word.word });
+    streak = QP.wotd.nextStreak(streak, date);
+    await QP.store.setWotdStreak(streak);
+  }
+  return {
+    ok: true,
+    word: cached.word,
+    dismissed: !!cached.dismissed,
+    streak: streak && streak.last === date ? streak.count || 1 : 1
+  };
+}
+
+// "Got it": remember for this date only, so tomorrow's word opens in full.
+async function dismissWordOfTheDay(date) {
+  var cached = await QP.store.getWotd();
+  if (!cached || cached.date !== date || cached.dismissed) return;
+  cached.dismissed = true;
+  await QP.store.setWotd(cached);
 }
 
 async function getAudio(word, accent, readingId) {

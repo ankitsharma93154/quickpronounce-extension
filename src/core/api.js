@@ -283,6 +283,21 @@
     return { base64: data.audio.content, format: data.audio.format || "mp3" };
   }
 
+  // Word of the day for one local date (see core/wotd.js). A 404 here means
+  // "no word for that date" (before the schedule starts, or past its end).
+  async function getWordOfTheDay(date) {
+    var data = await request(QP.config.wotdPath(date));
+    var model = QP.wotd.shape(data);
+    if (!model) throw new ApiError("bad_response", "Unexpected word-of-the-day response.");
+    return model;
+  }
+
   // pickSenses exported for selftest.js only - not used by any other caller.
-  QP.api = { getDictionary: getDictionary, getAudio: getAudio, ApiError: ApiError, pickSenses: pickSenses };
+  QP.api = {
+    getDictionary: getDictionary,
+    getAudio: getAudio,
+    getWordOfTheDay: getWordOfTheDay,
+    ApiError: ApiError,
+    pickSenses: pickSenses
+  };
 })();

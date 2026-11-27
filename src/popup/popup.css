@@ -76,7 +76,8 @@ body {
   justify-content: space-between;
   margin-bottom: 10px;
 }
-.pp-brand { display: flex; align-items: center; gap: 8px; }
+.pp-brand { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.pp-head { gap: 8px; }
 .pp-mark { width: 24px; height: 24px; flex: 0 0 auto; display: block; }
 .pp-name { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; }
 
@@ -188,6 +189,93 @@ body {
    row above it (input + Go button) rather than sit narrower than them. */
 .pp-result .qp-card { box-sizing: border-box; width: 100%; max-width: none; }
 
+/* Word of the day (version C): a full tinted card on the first open of the
+   day; "Got it" tucks it into a "Today <word>" pill in the header for the
+   rest of that day. The card hides while a lookup result is showing. */
+.pp-wotd {
+  --wotd-gold: #b7791f;
+  margin-top: 12px;
+  padding: 10px 12px 12px;
+  background: rgba(var(--primary-rgb), 0.06);
+  border: 1px solid rgba(var(--primary-rgb), 0.16);
+  border-radius: var(--radius-lg);
+}
+:root[data-qp-theme="dark"] .pp-wotd { --wotd-gold: #f6c453; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-qp-theme="light"]) .pp-wotd { --wotd-gold: #f6c453; }
+}
+.pp-wotd-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.pp-wotd-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--link);
+}
+/* "New" marker for the first open of the day: brand color, not a new hue. */
+.pp-wotd-new::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 1px 0;
+  border-radius: 50%;
+  background: var(--link);
+  vertical-align: middle;
+}
+.pp-wotd-side { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pp-wotd-side.pp-wotd-streak { color: var(--wotd-gold); font-weight: 600; }
+.pp-wotd-body { display: flex; gap: 10px; align-items: center; }
+.pp-wotd-play { flex: 0 0 auto; }
+.pp-wotd-main { flex: 1 1 auto; min-width: 0; }
+.pp-wotd-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.pp-wotd-word { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); overflow-wrap: anywhere; }
+.pp-wotd-meta { font-size: 11px; color: var(--text-secondary); }
+.pp-wotd-ipa { font-size: 13px; color: var(--text-secondary); margin-top: 1px; }
+.pp-wotd-def { margin: 9px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-primary); }
+.pp-wotd-ex { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-secondary); font-style: italic; }
+.pp-wotd-ex:empty { display: none; }
+.pp-wotd-actions { display: flex; gap: 8px; margin-top: 11px; }
+.pp-wotd-btn {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--transition), color var(--transition), background-color var(--transition);
+}
+.pp-wotd-btn svg { width: 13px; height: 13px; flex: 0 0 auto; }
+.pp-wotd-btn:hover { border-color: var(--link); color: var(--link); }
+.pp-wotd-btn--got { color: var(--link); border-color: var(--link); }
+.pp-wotd-btn--got:hover { background: rgba(var(--primary-rgb), 0.08); }
+
+/* Header: the pill sits between the brand and the settings button. */
+.pp-head-end { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pp-wotd-pill { flex-wrap: nowrap; min-width: 0; }
+.pp-wotd-pill .qp-rchip {
+  max-width: 172px;
+  background: rgba(var(--primary-rgb), 0.06);
+  border-color: rgba(var(--primary-rgb), 0.22);
+}
+.pp-wotd-pill .qp-rchip__word { display: inline-flex; gap: 5px; min-width: 0; overflow: hidden; }
+.pp-wotd-pill-label { color: var(--link); font-weight: 600; flex: 0 0 auto; }
+.pp-wotd-pill-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .pp-recents { margin-top: 12px; }
 .pp-recents-head {
   display: flex;
@@ -223,6 +311,6 @@ body {
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pp-go, .pp-icon-btn, .pp-input, .pp-suggest-item { transition: none; }
+  .pp-go, .pp-icon-btn, .pp-input, .pp-suggest-item, .pp-wotd-btn { transition: none; }
   .pp-go:hover { transform: none; }
 }

@@ -25,7 +25,9 @@
     ANALYTICS: "analyticsBuffer",
     META: "installMeta",
     RATE_PROMPT: "ratePrompt",
-    INSTALL_ID: "installId"
+    INSTALL_ID: "installId",
+    WOTD: "wordOfTheDay",
+    WOTD_STREAK: "wordOfTheDayStreak"
   };
 
   var DEFAULT_SETTINGS = { selectionButton: true, accent: "us", theme: "system" };
@@ -161,8 +163,41 @@
     return id;
   }
 
+  // Today's word of the day, cached for the local date it was fetched for:
+  //   { date, word: <model from wotd.shape> | null, retryAt?, shownLogged?,
+  //     dismissed? (the user pressed "Got it" today: show it as the header pill) }
+  // word null = asked and there was none (or it failed); retryAt says when to
+  // ask again.
+  async function getWotd() {
+    var w = await get(KEYS.WOTD);
+    return w && typeof w === "object" ? w : null;
+  }
+
+  async function setWotd(record) {
+    var obj = {};
+    obj[KEYS.WOTD] = record || null;
+    await set(obj);
+  }
+
+  // { last: "YYYY-MM-DD", count } - consecutive local days the word of the
+  // day was seen (see wotd.js nextStreak). Local only, never sent anywhere.
+  async function getWotdStreak() {
+    var s = await get(KEYS.WOTD_STREAK);
+    return s && typeof s === "object" ? s : null;
+  }
+
+  async function setWotdStreak(streak) {
+    var obj = {};
+    obj[KEYS.WOTD_STREAK] = streak || null;
+    await set(obj);
+  }
+
   QP.store = {
     KEYS: KEYS,
+    getWotd: getWotd,
+    setWotd: setWotd,
+    getWotdStreak: getWotdStreak,
+    setWotdStreak: setWotdStreak,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     getSettings: getSettings,
     setSettings: setSettings,

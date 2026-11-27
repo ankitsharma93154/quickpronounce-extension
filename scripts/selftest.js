@@ -63,7 +63,7 @@ function load(rel) {
   vm.runInContext(code, sandbox, { filename: rel });
 }
 
-["src/core/globals.js", "src/core/util.js", "src/core/config.js", "src/core/respell.js", "src/core/readings.js", "src/core/normalize.js", "src/core/audioCache.js", "src/core/store.js", "src/core/cap.js", "src/core/offlineData.js", "src/core/offlineCache.js", "src/core/api.js", "src/core/suggest.js", "src/core/ratePrompt.js"].forEach(load);
+["src/core/globals.js", "src/core/util.js", "src/core/config.js", "src/core/respell.js", "src/core/readings.js", "src/core/normalize.js", "src/core/audioCache.js", "src/core/store.js", "src/core/cap.js", "src/core/offlineData.js", "src/core/offlineCache.js", "src/core/wotd.js", "src/core/api.js", "src/core/suggest.js", "src/core/ratePrompt.js"].forEach(load);
 
 const QP = sandbox.QP;
 
@@ -457,6 +457,59 @@ const QP = sandbox.QP;
     }
     respond = () => ({ status: 400, body: { success: false, message: "x" } });
     eq("other 400 stays unknown", await kindOf(() => QP.api.getAudio("record", "us")), "unknown");
+
+    console.log("\nword of the day (model + request, fake fetch):");
+    {
+      const W = QP.wotd;
+      eq("localDate pads month and day", W.localDate(new Date(2026, 0, 5, 23, 30)), "2026-01-05");
+      eq("localDate uses local, not UTC, date", W.localDate(new Date(2026, 11, 1, 23, 59)), "2026-12-01");
+      eq("shortDate", W.shortDate("2026-12-02"), "Dec 2");
+      eq("shortDate on junk", W.shortDate("tomorrow"), "");
+      const day = {
+        date: "2026-12-02",
+        word: "fasten",
+        partOfSpeech: "verb",
+        difficulty: "intermediate",
+        phonetics: { us: "/ˈfæsn/", uk: "/ˈfɑːsn/" },
+        definition: "To attach or connect in a secure manner.",
+        example: "Fasten your seat belts before the ride starts."
+      };
+      eq("shape keeps the card fields", W.shape(day), {
+        date: "2026-12-02",
+        word: "fasten",
+        partOfSpeech: "verb",
+        difficulty: "intermediate",
+        ipa: { us: "/ˈfæsn/", uk: "/ˈfɑːsn/" },
+        syllables: { us: [], uk: [] },
+        definition: "To attach or connect in a secure manner.",
+        example: "Fasten your seat belts before the ride starts."
+      });
+      const withSyl = W.shape(Object.assign({}, day, {
+        syllables: { us: [{ text: "fa", stress: 1 }, { text: "suhn", stress: 0 }], uk: [{ text: "fah", stress: 1 }, { text: "suhn", stress: 0 }] }
+      }));
+      eq("respelling from the day's syllables", QP.respell.toRespelling(withSyl.syllables.us), "FA·suhn");
+
+      eq("previousDate", W.previousDate("2026-12-01"), "2026-11-30");
+      eq("previousDate across a year", W.previousDate("2027-01-01"), "2026-12-31");
+      eq("previousDate across Feb", W.previousDate("2028-03-01"), "2028-02-29");
+      eq("streak starts at 1", W.nextStreak(null, "2026-12-01"), { last: "2026-12-01", count: 1 });
+      eq("next day adds one", W.nextStreak({ last: "2026-12-01", count: 3 }, "2026-12-02"), { last: "2026-12-02", count: 4 });
+      eq("same day changes nothing", W.nextStreak({ last: "2026-12-02", count: 4 }, "2026-12-02"), { last: "2026-12-02", count: 4 });
+      eq("a missed day resets", W.nextStreak({ last: "2026-12-01", count: 9 }, "2026-12-03"), { last: "2026-12-03", count: 1 });
+      ok("shape refuses a day without a definition", W.shape(Object.assign({}, day, { definition: "" })) === null);
+      ok("shape refuses a day without IPA", W.shape(Object.assign({}, day, { phonetics: {} })) === null);
+      eq("unknown difficulty dropped", W.shape(Object.assign({}, day, { difficulty: "expert" })).difficulty, null);
+
+      calls.length = 0;
+      respond = () => okBody(day);
+      const got = await QP.api.getWordOfTheDay("2026-12-02");
+      eq("wotd URL (public /v1, local date)", pathOf(calls[0]), "/v1/word-of-the-day?date=2026-12-02");
+      eq("wotd model word", got.word, "fasten");
+      respond = () => ({ status: 404, body: { success: false, message: "x", code: "before_schedule" } });
+      eq("before the schedule -> not_found", await kindOf(() => QP.api.getWordOfTheDay("2026-11-28")), "not_found");
+      respond = () => okBody({ word: "fasten" });
+      eq("incomplete day -> bad_response", await kindOf(() => QP.api.getWordOfTheDay("2026-12-02")), "bad_response");
+    }
 
     console.log("\nreadings (audio cache):");
     const AC = QP.audioCache;
