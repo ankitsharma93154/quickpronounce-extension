@@ -68,6 +68,12 @@
       onRetry: function () {
         doLookup(input.value, "popup");
       },
+      // a "Similar words" chip on a not-in-dictionary card
+      onLookupWord: function (word) {
+        input.value = word;
+        hideSuggestions();
+        doLookup(word, "suggestion");
+      },
       onClose: function () {
         QP.card.stopPlayback(ctx);
         result.hidden = true;

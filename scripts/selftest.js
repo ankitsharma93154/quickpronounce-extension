@@ -509,6 +509,24 @@ const QP = sandbox.QP;
       eq("before the schedule -> not_found", await kindOf(() => QP.api.getWordOfTheDay("2026-11-28")), "not_found");
       respond = () => okBody({ word: "fasten" });
       eq("incomplete day -> bad_response", await kindOf(() => QP.api.getWordOfTheDay("2026-12-02")), "bad_response");
+
+      console.log("\nnot in dictionary (similar words):");
+      const missWith = async (body) => {
+        respond = () => ({ status: 404, body: body });
+        try {
+          await QP.api.getDictionary("suplier");
+        } catch (e) {
+          return e;
+        }
+        return null;
+      };
+      let miss = await missWith({ success: false, message: "x", suggestions: ["supplier"] });
+      eq("miss is not_found", miss && miss.kind, "not_found");
+      eq("miss carries suggestions", miss.suggestions, ["supplier"]);
+      miss = await missWith({ success: false, message: "x" });
+      eq("older API (no field) -> []", miss.suggestions, []);
+      miss = await missWith({ success: false, suggestions: ["Receive", "receive", "a b", "<x>", 7, "relieve", "deceive", "fourth"] });
+      eq("cleaned: lowercase, deduped, plain words, max 3", miss.suggestions, ["receive", "relieve", "deceive"]);
     }
 
     console.log("\nreadings (audio cache):");

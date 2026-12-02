@@ -7,7 +7,7 @@
  *   view:
  *     { kind: "loading", word }
  *     | { state: "ok", model, cached, offline, multiword, usage, ratePrompt? }
- *     | { state: "not_found", word }
+ *     | { state: "not_found", word, suggestions?: string[] }
  *     | { state: "cap", word, usage, recents }
  *     | { state: "error", kind, retryAfter, word }
  *     | { state: "invalid" }
@@ -636,24 +636,40 @@
 
     var body = el("div", "qp-card__body");
 
-    var chips = el("div", "qp-chips");
-    chips.appendChild(el("span", "qp-chip qp-chip--muted", "no dictionary entry yet"));
-    body.appendChild(chips);
-
+    // One plain message instead of empty IPA and Meaning sections: the audio
+    // still plays, read from the spelling. Same copy as the website's
+    // NotInDictionary.
     body.appendChild(pronHead("Pronunciation"));
-    body.appendChild(el("div", "qp-placeholder", "IPA and syllables not available yet."));
+    var note = el("div", "qp-nid");
+    note.appendChild(el("p", "qp-nid__title", "“" + word + "” isn’t in our dictionary yet."));
+    note.appendChild(el("p", "qp-nid__note", "The audio is read from the spelling, so it may not be exact."));
+    body.appendChild(note);
 
     var audioRow = el("div", "qp-audio");
     audioRow.appendChild(makePlayButton(word, "us", ctx));
     audioRow.appendChild(makePlayButton(word, "uk", ctx));
     body.appendChild(audioRow);
 
-    var meaningHead = el("div", "qp-meaning-head");
-    meaningHead.appendChild(el("div", "qp-label qp-label--amber", "Meaning"));
-    body.appendChild(meaningHead);
-    var meaning = el("div", "qp-meaning");
-    meaning.appendChild(el("div", "qp-meaning__text", "Meaning not available yet."));
-    body.appendChild(meaning);
+    // Up to 3 close dictionary words from the API. Worded "Similar words",
+    // never "Did you mean": many misses are names, not mistakes. Tapping one
+    // looks it up in this same card (a normal lookup, so it counts like one).
+    var similar = Array.isArray(view.suggestions) ? view.suggestions : [];
+    if (similar.length && ctx.onLookupWord) {
+      body.appendChild(el("div", "qp-label", "Similar words in our dictionary"));
+      var list = el("ul", "qp-rchips qp-similar");
+      similar.forEach(function (w) {
+        var chip = el("li", "qp-rchip");
+        var open = el("button", "qp-rchip__word qp-rchip__word--open qp-similar__word qp-focusable", w);
+        open.type = "button";
+        open.setAttribute("aria-label", "Look up " + w);
+        open.addEventListener("click", function () {
+          ctx.onLookupWord(w);
+        });
+        chip.appendChild(open);
+        list.appendChild(chip);
+      });
+      body.appendChild(list);
+    }
 
     card.appendChild(body);
 

@@ -233,8 +233,9 @@ async function runLookup(rawWord, source) {
     var kind = (err && err.kind) || "unknown";
 
     if (kind === "not_found") {
-      await trackLookup(source, { found: false });
-      return { state: "not_found", word: word, usage: cap.usage };
+      var suggestions = (err && err.suggestions) || [];
+      await trackLookup(source, { found: false, suggestions: suggestions.length });
+      return { state: "not_found", word: word, suggestions: suggestions, usage: cap.usage };
     }
 
     if (kind === "network" || kind === "timeout") {

@@ -72,8 +72,13 @@ test lookups hit the live API.
 
 ## Clear "not in dictionary" state with similar words
 
-**Status:** agreed 2026-11-21, after the website version is judged. Not
-started.
+**Status:** built 2026-12-02, not released. Extension: message + up to 3
+"Similar words" chips (lookup source `suggestion`). API: `suggestions` on the
+`/ext/v1/dictionary` 404 only (lib/suggest.js ported from api/, index at
+data/suggest-index.json); the documented /v1 routes are unchanged, so no
+openapi.yaml line was needed. The API must be deployed first; an older API
+just means no chips. Built without the planned GA4 check first, at Ankit's
+call.
 
 **Why:** a lookup that isn't in the dictionary (names, typos, rare words)
 still returns audio but no IPA and no meanings, so the card shows empty

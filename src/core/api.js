@@ -71,6 +71,19 @@
       });
   }
 
+  // "Similar words in our dictionary" on a dictionary miss (the API adds up
+  // to 3 to /ext/v1/dictionary 404s). Kept to plain lowercase words, since
+  // each one becomes a lookup when tapped.
+  function cleanSuggestions(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    for (var i = 0; i < list.length && out.length < 3; i++) {
+      var w = typeof list[i] === "string" ? list[i].toLowerCase() : "";
+      if (/^[a-z][a-z'-]{0,29}$/.test(w) && out.indexOf(w) === -1) out.push(w);
+    }
+    return out;
+  }
+
   async function parse(res) {
     var status = res.status;
     var body = null;
@@ -87,7 +100,9 @@
       return body.data;
     }
     if (status === 404) {
-      throw new ApiError("not_found", (body && body.message) || "Word not found.");
+      throw new ApiError("not_found", (body && body.message) || "Word not found.", {
+        suggestions: cleanSuggestions(body && body.suggestions)
+      });
     }
     if (status === 401 || status === 403) {
       throw new ApiError("unauthorized", (body && body.message) || "Extension key was rejected.");

@@ -320,6 +320,13 @@
     ".qp-other__list[hidden] { display:none; }",
     ".qp-other__pos { margin-top:4px; font-size:11px; font-weight:600; text-transform:capitalize; color:var(--text-secondary); }",
     ".qp-placeholder { margin-top:6px; font-size:13px; color:var(--text-secondary); }",
+    /* not in the dictionary: one message, then the play buttons */
+    ".qp-nid { margin-top:6px; }",
+    ".qp-nid__title { margin:0; font-size:14px; font-weight:600; line-height:1.4; color:var(--text-primary); overflow-wrap:anywhere; }",
+    ".qp-nid__note { margin:2px 0 10px; font-size:12px; line-height:1.45; color:var(--text-secondary); }",
+    /* "Similar words": the recent-word chips, word only (no play button) */
+    ".qp-similar { margin-top:6px; }",
+    ".qp-rchip__word.qp-similar__word { padding:2px 10px; }",
     ".qp-play {",
     "  flex:1 1 0; display:inline-flex; align-items:center; justify-content:center; gap:7px;",
     "  min-height:43px; padding:9px 12px; font-size:14px; font-weight:700; cursor:pointer;",

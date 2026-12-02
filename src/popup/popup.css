@@ -194,6 +194,11 @@ body {
    rest of that day. The card hides while a lookup result is showing. */
 .pp-wotd {
   --wotd-gold: #b7791f;
+  /* The play button (card.js) fills with --btn-primary-bg, which card.css only
+     declares on its own roots (.qp-card, .qp-rchips...). This section isn't
+     one, so without this the button fell back to solid --primary purple.
+     --btn-bg already follows the theme (gradient, -hover gradient in dark). */
+  --btn-primary-bg: var(--btn-bg);
   margin-top: 12px;
   padding: 10px 12px 12px;
   background: rgba(var(--primary-rgb), 0.06);

@@ -159,7 +159,7 @@
   }
 
   // ------------------------------------------------------------------ card
-  function startLookup(rawText, rect) {
+  function startLookup(rawText, rect, source) {
     ensureHost();
     if (currentCtx) QP.card.stopPlayback(currentCtx);
     lastAnchorRect = rect || selectionRect() || centerRect();
@@ -171,7 +171,7 @@
     QP.card.render(stage, { kind: "loading", word: firstWordGuess(rawText) }, cardCtx());
     position(stage, lastAnchorRect, 320, 220);
 
-    sendMessage({ type: "LOOKUP", word: rawText, source: "selection_button" })
+    sendMessage({ type: "LOOKUP", word: rawText, source: source || "selection_button" })
       .then(function (result) {
         if (mode !== "card") return;
         renderResult(result || { state: "error", kind: "unknown" });
@@ -203,6 +203,10 @@
       },
       onRetry: function () {
         startLookup(lastWord, lastAnchorRect);
+      },
+      // a "Similar words" chip on a not-in-dictionary card
+      onLookupWord: function (word) {
+        startLookup(word, lastAnchorRect, "suggestion");
       },
       onClose: hide,
       onResize: function () {
