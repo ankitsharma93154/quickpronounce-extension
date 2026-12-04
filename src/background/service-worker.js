@@ -184,6 +184,59 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 });
 
 // ---------------------------------------------------------------------------
+// Messages from quickpronounce.site (manifest externally_connectable)
+// ---------------------------------------------------------------------------
+// Lets the website tell that the extension is installed, so it can ask an
+// existing user for a store rating instead of offering an install. Answers
+// with nothing beyond that: no install id, no usage, no words.
+//   QP_HELLO  -> { installed, version, store, rateDone }
+//   QP_RATED  the user chose to rate from the site: end the card's prompt too
+var SITE_ORIGIN_RE = /^https:\/\/([a-z0-9-]+\.)*quickpronounce\.site$/;
+
+chrome.runtime.onMessageExternal.addListener(function (msg, sender, sendResponse) {
+  if (!msg || !sender || !SITE_ORIGIN_RE.test(sender.origin || "")) return;
+
+  if (msg.type === "QP_HELLO") {
+    QP.store
+      .getRatePrompt()
+      .then(function (state) {
+        sendResponse({
+          installed: true,
+          version: chrome.runtime.getManifest().version,
+          store: storeName(),
+          rateDone: !!(state && state.done)
+        });
+      })
+      .catch(function () {
+        sendResponse({ installed: true, version: chrome.runtime.getManifest().version, store: storeName(), rateDone: false });
+      });
+    return true; // async
+  }
+  if (msg.type === "QP_RATED") {
+    QP.analytics.track(EV.RATE_PROMPT_ACTION, { action: "rate", from: "site" });
+    QP.ratePrompt.respond("rate").then(
+      function () {
+        sendResponse({ ok: true });
+      },
+      function () {
+        sendResponse({ ok: false });
+      }
+    );
+    return true;
+  }
+  // Anything else gets an immediate answer, so the page never waits on it.
+  sendResponse({ ok: false, error: "unknown_message" });
+});
+
+// Which store this copy came from (store installs carry its update_url).
+function storeName() {
+  var updateUrl = chrome.runtime.getManifest().update_url || "";
+  if (updateUrl.indexOf("edge.microsoft.com") !== -1) return "edge";
+  if (updateUrl.indexOf("google.com") !== -1) return "chrome";
+  return "unpacked";
+}
+
+// ---------------------------------------------------------------------------
 // Core pipeline
 // ---------------------------------------------------------------------------
 function requestOnPageCard(tabId, rawText, source) {

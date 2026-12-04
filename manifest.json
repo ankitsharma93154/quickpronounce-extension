@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "QuickPronounce: Word Pronunciation & IPA",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "Select any word on any page to hear its pronunciation in US and UK English, with IPA, respelling and syllables. Free.",
   "icons": {
     "16": "icons/icon16.png",
@@ -50,6 +50,9 @@
       "all_frames": true
     }
   ],
+  "externally_connectable": {
+    "matches": ["https://quickpronounce.site/*", "https://*.quickpronounce.site/*"]
+  },
   "commands": {
     "pronounce-selection": {
       "suggested_key": { "default": "Alt+P" },

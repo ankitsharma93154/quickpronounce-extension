@@ -1,6 +1,6 @@
 # QuickPronounce extension - Privacy policy
 
-_Last updated: 2026-09-26_
+_Last updated: 2026-12-04_
 
 The QuickPronounce browser extension is built to do one job with the least
 possible access to your data.
@@ -64,6 +64,10 @@ kept for up to 90 days and then deleted.
 - **host access to `api.quickpronounce.site`** - to fetch pronunciation data.
 - The content script runs on pages so it can detect your selection and draw the
   card; it does not send page data anywhere.
+- **quickpronounce.site can check whether the extension is installed**, so the
+  website can show a rating request instead of an install offer. The extension
+  tells it only its version and which store it came from. No words, settings or
+  install ID are shared.
 
 ## Contact
 
