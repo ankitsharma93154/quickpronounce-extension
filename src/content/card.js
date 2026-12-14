@@ -80,6 +80,37 @@
     /* no extension context: stays at 1x */
   }
 
+  // Autoplay: off unless the reader turns it on, here or on the options page.
+  // Like the speed, it has its own storage key, so a card can write it without
+  // touching the settings object (see store.js).
+  var AUTOPLAY_KEY = "autoplay";
+  var autoplayOn = false;
+
+  function setAutoplay(on) {
+    autoplayOn = on;
+    try {
+      var item = {};
+      item[AUTOPLAY_KEY] = on;
+      chrome.storage.local.set(item, function () {
+        void chrome.runtime.lastError;
+      });
+    } catch (e) {
+      /* extension context gone: it still applies to this page */
+    }
+  }
+
+  try {
+    chrome.storage.local.get(AUTOPLAY_KEY, function (res) {
+      if (chrome.runtime.lastError) return;
+      autoplayOn = !!res && res[AUTOPLAY_KEY] === true;
+    });
+    chrome.storage.onChanged.addListener(function (changes, area) {
+      if (area === "local" && changes[AUTOPLAY_KEY]) autoplayOn = changes[AUTOPLAY_KEY].newValue === true;
+    });
+  } catch (e) {
+    /* no extension context: stays off */
+  }
+
   function el(tag, cls, text) {
     var node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -307,12 +338,52 @@
     return group;
   }
 
-  // The section heading and the speed control share one line.
-  function pronHead(title) {
+  // A small switch with a play triangle on its knob, so it reads as a setting
+  // and not as one more play button.
+  var AUTOPLAY_SWITCH =
+    '<span class="qp-autoplay__track" aria-hidden="true"><span class="qp-autoplay__knob">' +
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"></path></svg></span></span>';
+
+  // Applies from the next card on; flipping it never starts or stops a clip.
+  function makeAutoplayToggle() {
+    var b = el("button", "qp-autoplay qp-focusable");
+    b.type = "button";
+    b.innerHTML = AUTOPLAY_SWITCH;
+    b.setAttribute("role", "switch");
+    b.setAttribute("aria-label", "Autoplay");
+    function sync() {
+      b.classList.toggle("qp-autoplay--on", autoplayOn);
+      b.setAttribute("aria-checked", autoplayOn ? "true" : "false");
+      b.title = autoplayOn ? "Autoplay is on" : "Autoplay is off";
+    }
+    b.addEventListener("click", function () {
+      setAutoplay(!autoplayOn);
+      sync();
+    });
+    sync();
+    return b;
+  }
+
+  // The section heading and the playback controls share one line.
+  function pronHead(title, ctx) {
     var head = el("div", "qp-pron-head");
     head.appendChild(el("div", "qp-label", title));
-    head.appendChild(makeSpeedControl());
+    var controls = el("div", "qp-pron-controls");
+    if (ctx.allowAutoplay) controls.appendChild(makeAutoplayToggle());
+    controls.appendChild(makeSpeedControl());
+    head.appendChild(controls);
     return head;
+  }
+
+  // Presses the selected accent's own play button, so autoplay looks and
+  // behaves exactly like a click. Only surfaces that show a looked-up word opt
+  // in (ctx.allowAutoplay); the welcome page's demo card does not. An offline
+  // copy has no audio to fetch, and a page in the background stays quiet.
+  function autoplay(pronWrap, view, ctx) {
+    if (!autoplayOn || !ctx.allowAutoplay || view.offline) return;
+    if (document.visibilityState === "hidden") return;
+    var btn = pronWrap.querySelector(".qp-pron-row--selected .qp-play:not(:disabled)");
+    if (btn) btn.click();
   }
 
   // The "Meaning" heading, part-of-speech tabs and definitions for one list of
@@ -446,7 +517,7 @@
     // implicit reading.
     var readings = m.readings && m.readings.length > 1 ? m.readings : null;
 
-    body.appendChild(pronHead(readings ? readings.length + " pronunciations" : "Pronunciation"));
+    body.appendChild(pronHead(readings ? readings.length + " pronunciations" : "Pronunciation", ctx));
 
     var pronWrap = el("div", "qp-pron-wrap");
     var sensesWrap = el("div", "qp-senses-wrap");
@@ -534,6 +605,7 @@
     card.appendChild(foot);
 
     root.appendChild(card);
+    autoplay(pronWrap, view, ctx);
   }
 
   function makeLowLine(ctx) {
@@ -729,13 +801,28 @@
   // asked the offscreen document to play, so a card close or a fresh lookup
   // (see content.js/popup.js) can stop it even though the <audio> element
   // itself lives outside this page.
-  function requestPlayback(ctx, base64, format, onEvent) {
+  //
+  // ctx._playToken names the latest play or stop on that ctx. Fetching and
+  // starting a clip are both async, so each step checks that its token is still
+  // current: a clip must never start after its card closed or another clip was
+  // asked for.
+  function claimPlayback(ctx) {
+    ctx._playToken = (ctx._playToken || 0) + 1;
+    return ctx._playToken;
+  }
+
+  function requestPlayback(ctx, token, base64, format, onEvent) {
     sendRuntimeMessage({ type: "PLAY_AUDIO", base64: base64, format: format, rate: playbackRate }).then(function (resp) {
       if (!resp || !resp.ok) {
         onEvent("error", { message: "Could not play audio" });
         return;
       }
       var playbackId = resp.playbackId;
+      if (ctx._playToken !== token) {
+        sendRuntimeMessage({ type: "STOP_AUDIO", playbackId: playbackId });
+        onEvent("stopped");
+        return;
+      }
       ctx._activePlaybackId = playbackId;
       ctx._activeReset = function () {
         onEvent("stopped");
@@ -755,7 +842,9 @@
   // Exported as QP.card.stopPlayback so content.js/popup.js can stop
   // whatever's playing when a card closes or a new lookup replaces it.
   function stopPlayback(ctx) {
-    if (!ctx || ctx._activePlaybackId == null) return;
+    if (!ctx) return;
+    claimPlayback(ctx); // a clip still being fetched must not start later
+    if (ctx._activePlaybackId == null) return;
     var playbackId = ctx._activePlaybackId;
     var reset = ctx._activeReset;
     delete playbackHandlers[playbackId];
@@ -793,6 +882,7 @@
 
     var state = "idle";
     var killTimer = null;
+    var ownToken = 0; // this button's latest claim, see claimPlayback
 
     function setIdle() {
       btn.disabled = false;
@@ -847,12 +937,14 @@
         return;
       }
       if (opts.onPlay) opts.onPlay();
+      done(); // a timer left over from a fetch that was reset
+      var token = (ownToken = claimPlayback(ctx));
 
       // replay from cache if we already have the audio
       var cached = QP.audioCache.get(word, accent, readingId);
       if (cached) {
         resetOthers(ctx, btn);
-        requestPlayback(ctx, cached.base64, cached.format, onPlaybackEvent);
+        requestPlayback(ctx, token, cached.base64, cached.format, onPlaybackEvent);
         return;
       }
 
@@ -866,8 +958,15 @@
       ctx
         .requestAudio(word, accent, readingId)
         .then(function (res) {
+          if (token !== ownToken) return; // pressed again since; that press has its own reply
           done();
           if (state !== "loading") return; // timed out already; ignore a late reply
+          if (ctx._playToken !== token) {
+            // card closed, or another clip was asked for meanwhile
+            state = "idle";
+            setIdle();
+            return;
+          }
           if (!res || !res.ok || !res.base64) {
             state = "idle";
             if (res && res.kind === "rate_limited") setError("Busy, try again shortly");
@@ -878,9 +977,10 @@
           }
           QP.audioCache.put(word, accent, res.base64, res.format, readingId);
           resetOthers(ctx, btn);
-          requestPlayback(ctx, res.base64, res.format, onPlaybackEvent);
+          requestPlayback(ctx, token, res.base64, res.format, onPlaybackEvent);
         })
         .catch(function () {
+          if (token !== ownToken) return;
           done();
           state = "idle";
           setError("Could not load audio");

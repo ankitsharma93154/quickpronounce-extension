@@ -196,6 +196,7 @@
     currentCtx = {
       accent: settings.accent,
       compact: false,
+      allowAutoplay: true,
       requestAudio: function (word, accent, readingId) {
         return sendMessage({ type: "GET_AUDIO", word: word, accent: accent, reading: readingId }).catch(function () {
           return { ok: false, kind: "network" };

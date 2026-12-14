@@ -1,6 +1,6 @@
 /*
  * Options page wiring. All settings live in chrome.storage.local via QP.store.
- * Preferences (on-page button, accent, theme) only take effect when the user
+ * Preferences (on-page button, autoplay, accent, theme) only take effect when the user
  * presses Save changes. The buttons further down the page (clear recents, reset
  * usage and so on) are one-off actions and run straight away.
  */
@@ -25,6 +25,7 @@
 
   // --- preferences, saved by the Save changes button -------------------
   var selBtn = $("op-selbtn");
+  var autoplayBox = $("op-autoplay");
   var accentRadios = document.querySelectorAll('input[name="op-accent"]');
   var themeRadios = document.querySelectorAll('input[name="op-theme"]');
   var saveBtn = $("op-save");
@@ -41,6 +42,7 @@
   function currentForm() {
     return {
       selectionButton: selBtn.checked,
+      autoplay: autoplayBox.checked,
       accent: radioValue(accentRadios) === "uk" ? "uk" : "us",
       theme: QP.theme.normalize(radioValue(themeRadios))
     };
@@ -51,6 +53,7 @@
     var form = currentForm();
     return (
       form.selectionButton !== saved.selectionButton ||
+      form.autoplay !== saved.autoplay ||
       form.accent !== saved.accent ||
       form.theme !== saved.theme
     );
@@ -62,9 +65,11 @@
     saveStatus.textContent = dirty ? "Unsaved changes" : "";
   }
 
-  QP.store.getSettings().then(function (s) {
-    saved = { selectionButton: s.selectionButton, accent: s.accent, theme: s.theme };
+  Promise.all([QP.store.getSettings(), QP.store.getAutoplay()]).then(function (loaded) {
+    var s = loaded[0];
+    saved = { selectionButton: s.selectionButton, autoplay: loaded[1], accent: s.accent, theme: s.theme };
     selBtn.checked = s.selectionButton;
+    autoplayBox.checked = saved.autoplay;
     accentRadios.forEach(function (r) {
       r.checked = r.value === s.accent;
     });
@@ -74,7 +79,19 @@
     QP.theme.applyToPage(s.theme);
   });
 
+  // The card has its own autoplay toggle. Follow it, so a later save here
+  // can't quietly put the old value back.
+  chrome.storage.onChanged.addListener(function (changes, area) {
+    if (area !== "local" || !changes.autoplay || !saved) return;
+    var on = changes.autoplay.newValue === true;
+    if (on === saved.autoplay) return; // our own save coming back
+    saved.autoplay = on;
+    autoplayBox.checked = saved.autoplay;
+    onFormChange();
+  });
+
   selBtn.addEventListener("change", onFormChange);
+  autoplayBox.addEventListener("change", onFormChange);
   accentRadios.forEach(function (r) {
     r.addEventListener("change", onFormChange);
   });
@@ -85,7 +102,8 @@
   saveBtn.addEventListener("click", function () {
     var form = currentForm();
     saveBtn.disabled = true;
-    QP.store.setSettings(form).then(function () {
+    var prefs = { selectionButton: form.selectionButton, accent: form.accent, theme: form.theme };
+    Promise.all([QP.store.setSettings(prefs), QP.store.setAutoplay(form.autoplay)]).then(function () {
       saved = form;
       QP.theme.applyToPage(form.theme);
       saveStatus.textContent = "Saved";

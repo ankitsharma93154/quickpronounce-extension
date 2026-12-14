@@ -5,6 +5,8 @@
  *
  * Keys:
  *   settings         { selectionButton:boolean, accent:"us"|"uk" }
+ *   autoplay         boolean, off when absent. Its own key because the card's
+ *                    toggle writes it too (see card.js)
  *   recents          [{ word, ipa, syllables, definition, partOfSpeech, ts }]  (<= RECENTS_MAX)
  *   capLedger        { <word>: firstLookupTs }  (rolling window, pruned on read)
  *   analyticsBuffer  [{ event, props, ts }]     (local only, ring buffer)
@@ -20,6 +22,7 @@
 
   var KEYS = {
     SETTINGS: "settings",
+    AUTOPLAY: "autoplay",
     RECENTS: "recents",
     CAP: "capLedger",
     ANALYTICS: "analyticsBuffer",
@@ -73,6 +76,16 @@
     obj[KEYS.SETTINGS] = next;
     await set(obj);
     return next;
+  }
+
+  async function getAutoplay() {
+    return (await get(KEYS.AUTOPLAY)) === true;
+  }
+
+  async function setAutoplay(on) {
+    var obj = {};
+    obj[KEYS.AUTOPLAY] = on === true;
+    await set(obj);
   }
 
   async function getRecents() {
@@ -201,6 +214,8 @@
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     getSettings: getSettings,
     setSettings: setSettings,
+    getAutoplay: getAutoplay,
+    setAutoplay: setAutoplay,
     getRecents: getRecents,
     addRecent: addRecent,
     clearRecents: clearRecents,

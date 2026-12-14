@@ -60,6 +60,7 @@
     var ctx = {
       accent: accent,
       compact: true,
+      allowAutoplay: true,
       requestAudio: function (word, acc, readingId) {
         return sendMessage({ type: "GET_AUDIO", word: word, accent: acc, reading: readingId }).catch(function () {
           return { ok: false, kind: "network" };
